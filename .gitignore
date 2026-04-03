@@ -1,1 +1,17 @@
-/scripts
+# Go binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test output
+*.test
+*.out
+
+# Generated images
+scripts/image-*.png
+
+# Go workspace
+go.work
+go.work.sum
