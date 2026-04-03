@@ -67,7 +67,8 @@ func main() {
 		outputFile = outputPath()
 	}
 
-	if err := generateImage(context.Background(), apiKey, model, aspectRatio, prompt, outputFile); err != nil {
+	written, err := generateImage(context.Background(), apiKey, model, aspectRatio, prompt, outputFile)
+	if err != nil {
 		var apiErr *apiError
 		if errors.As(err, &apiErr) {
 			fmt.Fprintln(os.Stderr, "API error:", err)
@@ -77,7 +78,7 @@ func main() {
 		os.Exit(3)
 	}
 
-	fmt.Println(outputFile)
+	fmt.Println(written)
 }
 
 func validateArgs(prompt, apiKey string) error {
@@ -105,13 +106,13 @@ type apiError struct{ msg string }
 
 func (e *apiError) Error() string { return e.msg }
 
-func generateImage(ctx context.Context, apiKey, model, aspectRatio, prompt, outputFile string) error {
+func generateImage(ctx context.Context, apiKey, model, aspectRatio, prompt, outputFile string) (string, error) {
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{
 		APIKey:  apiKey,
 		Backend: genai.BackendGeminiAPI,
 	})
 	if err != nil {
-		return &apiError{fmt.Sprintf("creating client: %v", err)}
+		return "", &apiError{fmt.Sprintf("creating client: %v", err)}
 	}
 
 	config := &genai.GenerateContentConfig{
@@ -125,20 +126,44 @@ func generateImage(ctx context.Context, apiKey, model, aspectRatio, prompt, outp
 
 	resp, err := client.Models.GenerateContent(ctx, model, genai.Text(prompt), config)
 	if err != nil {
-		return &apiError{fmt.Sprintf("generating content: %v", err)}
+		return "", &apiError{fmt.Sprintf("generating content: %v", err)}
 	}
 
 	for _, part := range resp.Candidates[0].Content.Parts {
 		if part.InlineData != nil && strings.HasPrefix(part.InlineData.MIMEType, "image/") {
+			// Use the correct extension for the actual MIME type returned by the API.
+			outputFile = replaceExt(outputFile, extForMIME(part.InlineData.MIMEType))
 			if err := os.WriteFile(outputFile, part.InlineData.Data, 0644); err != nil {
-				return fmt.Errorf("writing %s: %w", outputFile, err)
+				return "", fmt.Errorf("writing %s: %w", outputFile, err)
 			}
 			fmt.Fprintf(os.Stderr, "Saved %d bytes to %s\n", len(part.InlineData.Data), outputFile)
-			return nil
+			return outputFile, nil
 		}
 	}
 
-	return &apiError{"no image found in response"}
+	return "", &apiError{"no image found in response"}
+}
+
+// extForMIME returns the file extension (with leading dot) for a given image MIME type.
+func extForMIME(mimeType string) string {
+	switch mimeType {
+	case "image/jpeg":
+		return ".jpg"
+	case "image/webp":
+		return ".webp"
+	case "image/gif":
+		return ".gif"
+	default:
+		return ".png"
+	}
+}
+
+// replaceExt replaces the extension of path with ext (which must include the dot).
+func replaceExt(path, ext string) string {
+	if i := strings.LastIndexByte(path, '.'); i >= 0 {
+		return path[:i] + ext
+	}
+	return path + ext
 }
 
 func usage() {

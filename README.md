@@ -61,6 +61,6 @@ Output: prints the saved file path to stdout. All diagnostics go to stderr.
 
 Exit codes: `0` success · `1` invalid args · `2` API error · `3` write error
 
-## Copilot / Agent Skill
+## Agent Skill
 
-`SKILL.md` packages this tool as a reusable VS Code Copilot agent skill so any agent session can call it directly.
+`SKILL.md` packages this tool as a reusable agent skill so any agent session can call it directly.
